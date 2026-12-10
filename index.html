@@ -170,6 +170,11 @@
   .paid { color: var(--muted); text-decoration: line-through; font-weight: 500; }
   dialog menu { display: flex; gap: 8px; padding: 0; margin: 18px 0 0; }
   dialog menu .btn { flex: 1; padding: 12px 10px; }
+  .lock { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .lock img { border-radius: 22px; box-shadow: 0 10px 30px rgb(245 179 35 / .35); }
+  .lock h1 { font-size: 26px; margin: 6px 0 10px; }
+  .lock .btn { min-width: 240px; }
+  body.veil main, body.veil dialog { visibility: hidden; } /* app switcher shows a blank screen, not balances */
   [hidden] { display: none !important; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

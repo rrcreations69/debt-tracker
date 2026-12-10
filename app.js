@@ -1,6 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
-const APP_VERSION = 12; // shown on Home; bump on each release so you can tell which version the phone runs
+const APP_VERSION = 13; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -82,6 +82,7 @@ function renderHome() {
     <h2>Friends</h2>
     <ul>${rows.map(friendRow).join('') || '<li class="empty">🪙<br>No utangs yet. Add a friend above to start.</li>'}</ul>
     ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}
+    ${canLock ? `<p class="note"><button class="link" id="lockToggle">${localStorage.getItem(LOCK_KEY) ? '🔓 Turn off Face ID lock' : '🔒 Turn on Face ID lock'}</button></p>` : ''}
     <p class="note"><button class="link" id="copyData">Copy my data</button> · <button class="link" id="pasteData">Paste my data</button></p>
     <p class="note">Version ${APP_VERSION}</p>`;
 }
@@ -151,7 +152,78 @@ function renderFriend() {
     </div>`;
 }
 
+// --- Face ID lock ---------------------------------------------------------------
+// A passkey on this iPhone; unlocking asks for Face ID (or the phone's passcode if Face ID fails).
+// It keeps the app closed to someone holding your unlocked phone. It does not encrypt the saved data.
+// ponytail: no server, so the passkey's signature isn't checked; a successful Face ID prompt is the proof.
+const LOCK_KEY = 'lock-credential';
+const RELOCK_MS = 60 * 1000; // lock again after a minute in the background
+const canLock = !!window.PublicKeyCredential;
+let locked = !!localStorage.getItem(LOCK_KEY);
+let hiddenAt = 0;
+const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const challenge = () => crypto.getRandomValues(new Uint8Array(32));
+
+async function createLock() {
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: challenge(), rp: { name: 'Utangs' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Utangs lock', displayName: 'Utangs lock' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+    timeout: 60000,
+  } });
+  localStorage.setItem(LOCK_KEY, toB64(cred.rawId));
+}
+
+function verifyLock() {
+  return navigator.credentials.get({ publicKey: {
+    challenge: challenge(), userVerification: 'required', timeout: 60000,
+    allowCredentials: [{ type: 'public-key', id: fromB64(localStorage.getItem(LOCK_KEY)), transports: ['internal'] }],
+  } });
+}
+
+function renderLock(failed) {
+  app.innerHTML = `<section class="lock">
+    <img src="apple-touch-icon.png" alt="" width="88" height="88">
+    <h1>Utangs is locked</h1>
+    <button class="btn" id="unlock">🔒 Unlock with Face ID</button>
+    ${failed ? `<p class="note">That didn't work. Tap to try again.</p>
+      <button class="link" id="resetLock">Can't unlock? Set up Face ID again</button>` : ''}
+  </section>`;
+}
+
+// auto = tried by the app on open; iOS may refuse without a tap, so failures then stay quiet.
+async function unlock(auto) {
+  try { await verifyLock(); locked = false; render(); }
+  catch { if (!auto) renderLock(true); }
+}
+
+async function toggleLock() {
+  try {
+    if (localStorage.getItem(LOCK_KEY)) {
+      if (!confirm('Turn off the Face ID lock?')) return;
+      await verifyLock(); // only the owner can turn it off
+      localStorage.removeItem(LOCK_KEY);
+      alert('Face ID lock is off.');
+    } else {
+      await createLock();
+      alert('Face ID lock is on. Utangs will ask for Face ID when you open it.');
+    }
+  } catch {
+    alert("Face ID didn't go through. Nothing was changed.");
+  }
+  render();
+}
+
+// Creating a new passkey also needs Face ID or the passcode, so this is as safe as unlocking.
+async function resetLock() {
+  try { await createLock(); locked = false; render(); }
+  catch { renderLock(true); }
+}
+
 function render() {
+  if (locked) return renderLock();
   if (current && !friend(current)) current = null;
   current ? renderFriend() : renderHome();
   // Icon badge = overdue friends. Only updates while the app is open (iOS has no background refresh for PWAs).
@@ -310,6 +382,9 @@ app.addEventListener('click', e => {
     applyTheme(); // defined in index.html
     render();
   }
+  else if (el.id === 'unlock') unlock();
+  else if (el.id === 'resetLock') resetLock();
+  else if (el.id === 'lockToggle') toggleLock();
   else if (el.id === 'copyData') copyData();
   else if (el.id === 'pasteData') pasteData();
 });
@@ -326,7 +401,18 @@ app.addEventListener('change', e => {
 });
 
 // Re-check due dates when the app comes back to the foreground (it may have sat open overnight).
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) render(); });
+// Leaving the app: cover it (keeps balances out of the app switcher) and note the time.
+// Coming back after more than a minute with the lock on: lock again and ask for Face ID.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); document.body.classList.add('veil'); return; }
+  document.body.classList.remove('veil');
+  if (localStorage.getItem(LOCK_KEY) && !locked && Date.now() - hiddenAt > RELOCK_MS) {
+    locked = true;
+    if (dlg.open) dlg.close();
+    render();
+    unlock(true);
+  } else if (!dlg.open) render();
+});
 
 // Remember whether History is open across re-renders (toggle doesn't bubble, so listen in capture).
 app.addEventListener('toggle', e => {
@@ -348,3 +434,4 @@ if ('serviceWorker' in navigator) {
   });
 }
 render();
+if (locked) unlock(true);
