@@ -1,5 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
+const APP_VERSION = 7; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -61,7 +62,8 @@ function renderHome() {
       <input name="friend" placeholder="Friend's name" maxlength="40" autocomplete="off" required aria-label="Friend's name">
       <button class="btn">Add</button>
     </form>
-    ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}`;
+    ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}
+    <p class="note">Version ${APP_VERSION}</p>`;
 }
 
 // One card per loan that has a due date: a checklist of its payments, like a Notes checklist.
