@@ -118,7 +118,8 @@ function renderFriend() {
           <br><span class="sub">${[
             x.count > 1 && `${money(perPayment(x))} × ${x.count} every ${EVERY[x.every]} from ${fmtDate(x.due)}`,
             x.count > 1 || !x.due ? '' : `Due ${fmtDate(x.due)}`,
-            x.note && esc(x.note),
+            // Ticked payments show the loan's current name, so edits to the loan never leave stale labels.
+            x.loanId && S.tx.some(l => l.id === x.loanId) ? `For ${esc(loanTitle(S.tx.find(l => l.id === x.loanId)))}` : x.note && esc(x.note),
           ].filter(Boolean).join(' · ') || '&nbsp;'}</span></span>
         <span class="amt">${x.type === 'lend' ? '+' : '−'}${money(x.cents)}</span>
       </button></li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>
@@ -143,7 +144,7 @@ function tick(loanId, untick) {
   if (!untick && next) {
     S.tx.push({
       id: crypto.randomUUID(), friendId: loan.friendId, type: 'repay', loanId, created: Date.now(),
-      cents: next.left, date: today(), due: null, note: `${loanTitle(loan)}${next.of > 1 ? ` ${next.n}/${next.of}` : ''}`,
+      cents: next.left, date: today(), due: null, note: '',
     });
     return save();
   }
