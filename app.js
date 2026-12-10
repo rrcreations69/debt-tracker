@@ -6,6 +6,7 @@ const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD
 let S = JSON.parse(localStorage.getItem(KEY) || 'null') || { currency: 'PHP', friends: [], tx: [] };
 let current = null;   // friend id on the detail screen, null = home
 let editing = null;   // { friendId, type, tx? } while the dialog is open
+let historyOpen = false; // History stays folded unless you open it
 
 const app = document.getElementById('app');
 const dlg = document.getElementById('dlg');
@@ -108,7 +109,9 @@ function renderFriend() {
       <button class="btn alt" data-new="repay">− Paid back</button>
     </div>
     ${loans.length ? `<h2>Payments</h2>${loans.map(l => loanCard(l.loan, l.items, t)).join('')}` : ''}
-    <h2>History</h2>
+    <details class="loan" id="history" ${historyOpen ? 'open' : ''}>
+    <summary><span class="main"><strong>History</strong><br>
+      <span class="sub">${history.length} ${history.length === 1 ? 'entry' : 'entries'} · tap to ${historyOpen ? 'hide' : 'show'}</span></span></summary>
     <ul>${history.map(x => `<li>
       <button class="row" data-edit="${x.id}">
         <span class="main">${x.type === 'lend' ? 'Lent' : 'Paid back'} · ${fmtDate(x.date)}
@@ -118,7 +121,8 @@ function renderFriend() {
             x.note && esc(x.note),
           ].filter(Boolean).join(' · ') || '&nbsp;'}</span></span>
         <span class="amt">${x.type === 'lend' ? '+' : '−'}${money(x.cents)}</span>
-      </button></li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>`;
+      </button></li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>
+    </details>`;
 }
 
 function render() {
@@ -252,6 +256,23 @@ app.addEventListener('change', e => {
 // Re-check due dates when the app comes back to the foreground (it may have sat open overnight).
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) render(); });
 
+// Remember whether History is open across re-renders (toggle doesn't bubble, so listen in capture).
+app.addEventListener('toggle', e => {
+  if (e.target.id !== 'history') return;
+  historyOpen = e.target.open;
+  e.target.querySelector('.sub').textContent =
+    e.target.querySelector('.sub').textContent.replace(/show|hide/, historyOpen ? 'hide' : 'show');
+}, true);
+
 navigator.storage?.persist?.();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  // New version: the new service worker takes over and the page reloads once, so updates show on first launch.
+  // Skipped while the form is open so nothing you're typing is lost; it applies on the next open instead.
+  const hadVersion = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadVersion && !dlg.open) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // iOS keeps home-screen apps suspended, so also check for updates whenever the app comes back to the front.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  });
+}
 render();
