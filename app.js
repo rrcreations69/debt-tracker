@@ -1,6 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
-const APP_VERSION = 10; // shown on Home; bump on each release so you can tell which version the phone runs
+const APP_VERSION = 11; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -29,14 +29,22 @@ function save() {
 function tag(st) {
   if (!st) return '';
   const part = st.of > 1 ? ` (${st.n}/${st.of})` : '';
-  if (st.kind === 'overdue') return `<span class="tag overdue">Overdue ${money(st.cents)} · since ${fmtDate(st.due)}</span>`;
+  if (st.kind === 'overdue') return `<span class="tag overdue">⏰ ${money(st.cents)} overdue</span>`;
   if (st.kind === 'soon') return `<span class="tag soon">${money(st.cents)} due ${fmtDate(st.due)}${part}</span>`;
   return `<span class="sub">Next ${money(st.cents)} due ${fmtDate(st.due)}${part}</span>`;
 }
 
+// Initials in a circle, colored by name so each friend keeps the same color.
+function avatar(name, big) {
+  const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0]).join('').toUpperCase();
+  return `<span class="avatar ${big ? 'big' : ''}" style="--h:${hue}" aria-hidden="true">${esc(initials)}</span>`;
+}
+
 function friendRow({ f, bal, st }) {
   return `<li><button class="row ${bal <= 0 ? 'settled' : ''}" data-open="${f.id}">
-    <span class="main">${esc(f.name)}<br>${tag(st) || `<span class="sub">${bal <= 0 ? 'Settled' : 'No due date'}</span>`}</span>
+    ${avatar(f.name)}
+    <span class="main"><span class="name">${esc(f.name)}</span><br>${tag(st) || `<span class="sub">${bal <= 0 ? 'Settled ✓' : 'No due date'}</span>`}</span>
     <span class="amt">${money(bal)}</span></button></li>`;
 }
 
@@ -47,21 +55,26 @@ function renderHome() {
     .sort((a, b) => b.bal - a.bal || a.f.name.localeCompare(b.f.name));
   const total = rows.reduce((s, r) => s + Math.max(r.bal, 0), 0);
   const alerts = rows.filter(r => r.st && r.st.kind !== 'later').sort((a, b) => a.st.due.localeCompare(b.st.due));
+  const overdue = alerts.filter(r => r.st.kind === 'overdue').length;
   const canBadge = 'setAppBadge' in navigator && window.Notification && Notification.permission === 'default';
 
   app.innerHTML = `
-    <header><h1>Debts</h1>
+    <header><div><p class="date">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>Utangs</h1></div>
       <select id="cur" aria-label="Currency">${CURRENCIES.map(c =>
         `<option ${c === S.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>
     </header>
-    <section class="hero"><small>Owed to you</small><strong>${money(total)}</strong></section>
-    ${alerts.length ? `<h2>Due soon / Overdue</h2><ul>${alerts.map(friendRow).join('')}</ul>` : ''}
-    <h2>Friends</h2>
-    <ul>${rows.map(friendRow).join('') || '<li class="empty">Add a friend to start tracking.</li>'}</ul>
+    <section class="hero gold"><small>Owed to you</small><strong>${money(total)}</strong>
+      <span class="chips">
+        <span class="chip">👥 ${rows.filter(r => r.bal > 0).length} owe you</span>
+        ${overdue ? `<span class="chip warn">⏰ ${overdue} overdue</span>` : '<span class="chip">✨ All on time</span>'}
+      </span></section>
     <form class="add" id="addFriend">
-      <input name="friend" placeholder="Friend's name" maxlength="40" autocomplete="off" required aria-label="Friend's name">
+      <input name="friend" placeholder="＋ Add a friend…" maxlength="40" autocomplete="off" required aria-label="Friend's name">
       <button class="btn">Add</button>
     </form>
+    ${alerts.length ? `<h2>Heads up</h2><ul>${alerts.map(friendRow).join('')}</ul>` : ''}
+    <h2>Friends</h2>
+    <ul>${rows.map(friendRow).join('') || '<li class="empty">🪙<br>No utangs yet. Add a friend above to start.</li>'}</ul>
     ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}
     <p class="note"><button class="link" id="copyData">Copy my data</button> · <button class="link" id="pasteData">Paste my data</button></p>
     <p class="note">Version ${APP_VERSION}</p>`;
@@ -107,13 +120,9 @@ function renderFriend() {
 
   app.innerHTML = `
     <header><button class="link" id="back">‹ Back</button><button class="link danger" id="delFriend">Delete friend</button></header>
-    <h1>${esc(f.name)}</h1>
-    <section class="hero"><small>${bal < 0 ? 'You owe them' : 'Owes you'}</small>
+    <div class="person">${avatar(f.name, true)}<h1>${esc(f.name)}</h1></div>
+    <section class="hero gold"><small>${bal < 0 ? 'You owe them' : bal === 0 ? 'All settled 🎉' : 'Owes you'}</small>
       <strong>${money(Math.abs(bal))}</strong>${tag(status(S.tx, f.id, t))}</section>
-    <div class="actions">
-      <button class="btn" data-new="lend">+ Lent</button>
-      <button class="btn alt" data-new="repay">− Paid back</button>
-    </div>
     ${loans.length ? `<h2>Payments</h2>${loans.map(l => loanCard(l.loan, l.items, t)).join('')}` : ''}
     <details class="loan" id="history" ${historyOpen ? 'open' : ''}>
     <summary><span class="main"><strong>History</strong><br>
@@ -129,7 +138,11 @@ function renderFriend() {
           ].filter(Boolean).join(' · ') || '&nbsp;'}</span></span>
         <span class="amt">${x.type === 'lend' ? '+' : '−'}${money(x.cents)}</span>
       </button></li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>
-    </details>`;
+    </details>
+    <div class="dock">
+      <button class="btn" data-new="lend">+ Lent</button>
+      <button class="btn alt" data-new="repay">− Paid back</button>
+    </div>`;
 }
 
 function render() {
