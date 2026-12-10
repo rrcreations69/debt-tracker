@@ -1,6 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
-const APP_VERSION = 7; // shown on Home; bump on each release so you can tell which version the phone runs
+const APP_VERSION = 8; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -72,9 +72,12 @@ function loanCard(loan, items, t) {
   const done = paid === items.length;
   const last = items[items.length - 1].date;
   const plan = loan.count > 1 ? `${money(perPayment(loan))} × ${loan.count} · every ${EVERY[loan.every]}` : money(loan.cents);
+  const remaining = items.reduce((s, p) => s + p.left, 0);
   return `<details class="loan" ${done ? '' : 'open'}>
     <summary><span class="main"><strong>${esc(loanTitle(loan))}</strong><br>
-      <span class="sub">${plan} · ${done ? 'All paid ✓' : `${paid} of ${items.length} paid`}</span></span></summary>
+      <span class="sub">${plan} · ${done ? 'All paid ✓' : `${paid} of ${items.length} paid`}</span>
+      ${done ? '' : `<span class="remaining">Remaining <strong>${money(remaining)}</strong> of ${money(loan.cents)}</span>
+      <span class="bar" aria-hidden="true"><span style="width:${100 - (remaining / loan.cents) * 100}%"></span></span>`}</span></summary>
     <ul>${items.map(p => {
       const state = !p.left ? 'paid' : p.date < t ? 'late' : '';
       return `<li><button class="row" data-tick="${loan.id}" data-paid="${!p.left ? 1 : ""}" aria-pressed="${!p.left}"
