@@ -80,7 +80,10 @@ function loanCard(loan, items, t) {
         <span class="main ${!p.left ? 'paid' : ''}">${fmtDate(p.date)}${p.left && p.left < p.cents ? `<br><span class="sub">${money(p.left)} left</span>` : ''}</span>
         <span class="amt ${!p.left ? 'paid' : ''}">${money(p.cents)}</span></button></li>`;
     }).join('')}</ul>
-    ${last >= t && !done ? `<button class="cal" data-cal="${loan.id}">📅 ${loan.count > 1 ? 'Remind me every payment' : 'Remind me'}</button>` : ''}
+    <div class="loan-actions">
+      <button class="cal" data-edit="${loan.id}">✏️ Edit loan</button>
+      ${last >= t && !done ? `<button class="cal" data-cal="${loan.id}">📅 ${loan.count > 1 ? "Remind me every payment" : "Remind me"}</button>` : ""}
+    </div>
   </details>`;
 }
 
