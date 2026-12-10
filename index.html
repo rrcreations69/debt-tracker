@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Debts">
+<meta name="theme-color" content="#f4f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Debt Tracker</title>
+<style>
+  :root {
+    --bg: #f4f5f2; --card: #fff; --text: #161816; --muted: #6b716b; --line: #e3e6e1;
+    --accent: #1f7a4d; --accent-text: #fff; --due: #a15c00; --due-bg: #fff3df; --over: #b42318; --over-bg: #fde8e6;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121412; --card: #1c1f1c; --text: #eef0ec; --muted: #9aa19a; --line: #2c302c;
+      --accent: #3fb57a; --accent-text: #08130d; --due: #ffb547; --due-bg: #3a2a10; --over: #ff7a6e; --over-bg: #3d1714;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main {
+    max-width: 560px; margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px)
+             calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 16px);
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+  h1 { font-size: 28px; margin: 8px 0; letter-spacing: -0.02em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 24px 4px 8px; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .link { background: none; border: 0; color: var(--accent); padding: 10px 4px; min-height: 44px; }
+  .link.danger { color: var(--over); }
+  select { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .hero { background: var(--card); border-radius: 16px; padding: 20px; margin-top: 4px; }
+  .hero small { color: var(--muted); }
+  .hero strong { display: block; font-size: 36px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 16px; overflow: hidden; }
+  li + li { border-top: 1px solid var(--line); }
+  .row {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px;
+    padding: 12px 16px; background: none; border: 0; text-align: left;
+  }
+  .row .main { flex: 1; min-width: 0; }
+  .row .sub { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .settled { opacity: 0.45; }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .tag.soon { color: var(--due); background: var(--due-bg); }
+  .tag.overdue { color: var(--over); background: var(--over-bg); }
+  .tx { display: flex; align-items: center; }
+  .tx .row { flex: 1; }
+  .cal { background: none; border: 0; color: var(--accent); padding: 0 16px; min-height: 56px; font-size: 14px; }
+  .empty { color: var(--muted); padding: 16px; text-align: center; }
+  .add { display: flex; gap: 8px; margin-top: 12px; }
+  .add input { flex: 1; }
+  input {
+    width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; font-size: 16px; /* 16px stops iOS zoom-on-focus */
+  }
+  .btn {
+    background: var(--accent); color: var(--accent-text); border: 0; border-radius: 12px;
+    padding: 12px 18px; font-weight: 600; min-height: 48px;
+  }
+  .btn.alt { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .note { color: var(--muted); font-size: 14px; text-align: center; margin-top: 20px; }
+  dialog {
+    width: min(92vw, 420px); border: 0; border-radius: 18px; padding: 20px;
+    background: var(--bg); color: var(--text);
+  }
+  dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+  dialog h3 { margin: 0 0 12px; }
+  dialog label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+  dialog label input { margin-top: 4px; color: var(--text); }
+  dialog menu { display: flex; gap: 8px; padding: 0; margin: 16px 0 0; }
+  dialog menu .btn { flex: 1; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<dialog id="dlg">
+  <form method="dialog" id="txForm">
+    <h3 id="dlgTitle"></h3>
+    <label>Amount <input name="amount" inputmode="decimal" autocomplete="off" required pattern="[0-9.,]+"></label>
+    <label>Date <input name="date" type="date" required></label>
+    <label id="dueRow">Due date (optional) <input name="due" type="date"></label>
+    <label>Note (optional) <input name="note" maxlength="100" autocomplete="off"></label>
+    <menu>
+      <!-- Save is first in the DOM so Enter saves; CSS order puts it on the right. -->
+      <button class="btn" value="save" style="order: 3">Save</button>
+      <button class="btn alt" value="delete" id="delTx" formnovalidate>Delete</button>
+      <button class="btn alt" value="cancel" formnovalidate style="order: 2">Cancel</button>
+    </menu>
+  </form>
+</dialog>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
