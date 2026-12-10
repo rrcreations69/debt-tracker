@@ -1,6 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
-const APP_VERSION = 11; // shown on Home; bump on each release so you can tell which version the phone runs
+const APP_VERSION = 12; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -18,6 +18,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = c => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.currency }).format(c / 100);
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const friend = id => S.friends.find(f => f.id === id);
+// Theme button cycles Auto -> Dark -> Light. Saved on this phone only (not part of Copy my data).
+const THEMES = { auto: { icon: '🌗', label: 'Auto' }, dark: { icon: '🌙', label: 'Dark' }, light: { icon: '☀️', label: 'Light' } };
+const themePref = () => (localStorage.getItem('theme') in THEMES ? localStorage.getItem('theme') : 'auto');
 const loanTitle = t => t.note || `Loan · ${fmtDate(t.date)}`;
 const perPayment = t => Math.floor(t.cents / (t.count || 1));
 
@@ -59,9 +62,12 @@ function renderHome() {
   const canBadge = 'setAppBadge' in navigator && window.Notification && Notification.permission === 'default';
 
   app.innerHTML = `
-    <header><div><p class="date">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>Utangs</h1></div>
-      <select id="cur" aria-label="Currency">${CURRENCIES.map(c =>
-        `<option ${c === S.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>
+    <header><div><p class="date">${new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p><h1>Utangs</h1></div>
+      <span class="header-tools">
+        <button class="pill" id="theme" aria-label="Theme: ${THEMES[themePref()].label}">${THEMES[themePref()].icon} ${THEMES[themePref()].label}</button>
+        <select id="cur" aria-label="Currency">${CURRENCIES.map(c =>
+          `<option ${c === S.currency ? 'selected' : ''}>${c}</option>`).join('')}</select>
+      </span>
     </header>
     <section class="hero gold"><small>Owed to you</small><strong>${money(total)}</strong>
       <span class="chips">
@@ -298,6 +304,12 @@ app.addEventListener('click', e => {
     }
   }
   else if (el.id === 'badge') Notification.requestPermission().then(render);
+  else if (el.id === 'theme') {
+    const order = Object.keys(THEMES);
+    localStorage.setItem('theme', order[(order.indexOf(themePref()) + 1) % order.length]);
+    applyTheme(); // defined in index.html
+    render();
+  }
   else if (el.id === 'copyData') copyData();
   else if (el.id === 'pasteData') pasteData();
 });

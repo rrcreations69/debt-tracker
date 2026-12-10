@@ -6,8 +6,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Utangs">
-<meta name="theme-color" content="#fbf6ec" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16120a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbf6ec">
+<script>
+  // Theme: "auto" follows the iPhone setting; "dark" / "light" override it. Runs before the page draws, so no flash.
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  function applyTheme() {
+    const pref = localStorage.getItem("theme") || "auto";
+    const dark = pref === "dark" || (pref === "auto" && darkQuery.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.querySelector("meta[name=theme-color]").setAttribute("content", dark ? "#16120a" : "#fbf6ec");
+  }
+  applyTheme();
+  darkQuery.addEventListener("change", applyTheme);
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Utangs</title>
@@ -17,16 +28,17 @@
     --gold: #f5b323; --gold-2: #ffd56a; --ink: #2b1d00; --accent: #9a6400;
     --due: #9a5b00; --due-bg: #fff0c7; --over: #c0362c; --over-bg: #fde6e1;
     --shadow: 0 1px 2px rgb(43 29 0 / .05), 0 8px 24px rgb(43 29 0 / .07);
-    color-scheme: light dark;
+    color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #16120a; --card: #221b10; --text: #f6eedc; --muted: #a8997a; --line: #33291a;
-      --gold: #f5b323; --gold-2: #ffd56a; --accent: #ffc83d;
-      --due: #ffc24d; --due-bg: #3a2b0c; --over: #ff8a7a; --over-bg: #3d1a14;
-      --shadow: none;
-    }
+  :root[data-theme=dark] {
+    --bg: #16120a; --card: #221b10; --text: #f6eedc; --muted: #a8997a; --line: #33291a;
+    --gold: #f5b323; --gold-2: #ffd56a; --accent: #ffc83d;
+    --due: #ffc24d; --due-bg: #3a2b0c; --over: #ff8a7a; --over-bg: #3d1a14;
+    --shadow: none;
+    color-scheme: dark;
   }
+  .header-tools { display: flex; gap: 8px; align-items: center; }
+  .pill { white-space: nowrap; background: var(--card); border: 0; border-radius: 999px; padding: 8px 12px; min-height: 38px; font-weight: 700; box-shadow: var(--shadow); }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
@@ -40,7 +52,7 @@
   }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
   h1 { font-size: 34px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.03em; }
-  .date { margin: 8px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .date { white-space: nowrap; margin: 8px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
   h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; margin: 28px 4px 10px; }
   button, select, input { font: inherit; color: inherit; }
   button { cursor: pointer; }
@@ -87,7 +99,7 @@
     font-weight: 800; font-size: 15px; background: hsl(var(--h) 80% 88%); color: hsl(var(--h) 55% 28%);
   }
   .avatar.big { width: 56px; height: 56px; font-size: 20px; }
-  @media (prefers-color-scheme: dark) { .avatar { background: hsl(var(--h) 35% 24%); color: hsl(var(--h) 85% 80%); } }
+  [data-theme=dark] .avatar { background: hsl(var(--h) 35% 24%); color: hsl(var(--h) 85% 80%); }
   .person { display: flex; align-items: center; gap: 14px; margin: 8px 0 4px; }
   .person h1 { margin: 0; }
 
@@ -135,7 +147,7 @@
     border-radius: 22px; background: rgb(251 246 236 / .8); box-shadow: 0 8px 30px rgb(43 29 0 / .15);
     backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
   }
-  @media (prefers-color-scheme: dark) { .dock { background: rgb(34 27 16 / .8); box-shadow: 0 8px 30px rgb(0 0 0 / .5); } }
+  [data-theme=dark] .dock { background: rgb(34 27 16 / .8); box-shadow: 0 8px 30px rgb(0 0 0 / .5); }
   .add input { border-radius: 14px; box-shadow: var(--shadow); border-color: transparent; }
   .note { color: var(--muted); font-size: 14px; text-align: center; margin-top: 20px; }
 
