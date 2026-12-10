@@ -1,6 +1,6 @@
 // UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
-const APP_VERSION = 9; // shown on Home; bump on each release so you can tell which version the phone runs
+const APP_VERSION = 10; // shown on Home; bump on each release so you can tell which version the phone runs
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
 // ponytail: one JSON blob in localStorage; fine for thousands of entries. IndexedDB if it ever gets slow.
@@ -63,6 +63,7 @@ function renderHome() {
       <button class="btn">Add</button>
     </form>
     ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}
+    <p class="note"><button class="link" id="copyData">Copy my data</button> · <button class="link" id="pasteData">Paste my data</button></p>
     <p class="note">Version ${APP_VERSION}</p>`;
 }
 
@@ -227,6 +228,44 @@ function addToCalendar(loan) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+// Move data between installs (e.g. re-adding the app for a new icon): copy everything as text, paste it back.
+async function copyData() {
+  const text = JSON.stringify(S);
+  try {
+    await navigator.clipboard.writeText(text);
+    alert(`Copied ${S.friends.length} friends and ${S.tx.length} entries.\n\nTo be safe, paste it into a note in the Notes app before removing this app.`);
+  } catch {
+    prompt('Copy all of this text and keep it in Notes:', text);
+  }
+}
+
+// Pasted text is untrusted: check its shape before it replaces anything.
+function validData(d) {
+  const date = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  return d && CURRENCIES.includes(d.currency) && Array.isArray(d.friends) && Array.isArray(d.tx)
+    && d.friends.every(f => f && typeof f.id === 'string' && typeof f.name === 'string')
+    && d.tx.every(t => t && typeof t.id === 'string' && typeof t.friendId === 'string'
+      && (t.type === 'lend' || t.type === 'repay') && Number.isInteger(t.cents) && t.cents > 0 && date(t.date)
+      && (!t.due || date(t.due)) && (!t.count || (Number.isInteger(t.count) && t.count >= 1 && t.count <= 120))
+      && (!t.every || t.every in EVERY));
+}
+
+async function pasteData() {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch {}
+  if (!text?.trim().startsWith('{')) text = prompt('Paste your copied data here:');
+  if (!text) return;
+  let d;
+  try { d = JSON.parse(text); } catch {}
+  if (!validData(d)) return alert("That doesn't look like your copied data. Nothing was changed.");
+  const what = `${d.friends.length} friends and ${d.tx.length} entries`;
+  if (!confirm(S.friends.length ? `Replace everything in this app with ${what}?` : `Restore ${what}?`)) return;
+  S = d;
+  current = null;
+  save();
+  alert(`Restored ${what}.`);
+}
+
 app.addEventListener('click', e => {
   const el = e.target.closest('button');
   if (!el) return;
@@ -246,6 +285,8 @@ app.addEventListener('click', e => {
     }
   }
   else if (el.id === 'badge') Notification.requestPermission().then(render);
+  else if (el.id === 'copyData') copyData();
+  else if (el.id === 'pasteData') pasteData();
 });
 
 app.addEventListener('submit', e => {
