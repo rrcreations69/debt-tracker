@@ -58,9 +58,19 @@
   .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
   .tag.soon { color: var(--due); background: var(--due-bg); }
   .tag.overdue { color: var(--over); background: var(--over-bg); }
-  .tx { display: flex; align-items: center; }
-  .tx .row { flex: 1; }
-  .cal { background: none; border: 0; color: var(--accent); padding: 0 16px; min-height: 56px; font-size: 14px; }
+  .cal { background: none; border: 0; color: var(--accent); padding: 0 16px; min-height: 48px; font-size: 15px; width: 100%; text-align: left; }
+  .loan { background: var(--card); border-radius: 16px; overflow: hidden; margin-bottom: 12px; }
+  .loan summary { display: flex; gap: 8px; padding: 14px 16px; cursor: pointer; list-style: none; }
+  .loan summary::-webkit-details-marker { display: none; }
+  .loan summary::after { content: '›'; color: var(--muted); font-size: 22px; transition: transform .15s; align-self: center; }
+  .loan[open] summary::after { transform: rotate(90deg); }
+  .loan ul { border-radius: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .dot {
+    flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line);
+    display: grid; place-items: center; font-size: 14px; font-weight: 700; color: var(--accent-text);
+  }
+  .dot.paid { background: var(--accent); border-color: var(--accent); }
+  .dot.late { border-color: var(--over); }
   .empty { color: var(--muted); padding: 16px; text-align: center; }
   .add { display: flex; gap: 8px; margin-top: 12px; }
   .add input { flex: 1; }
@@ -82,7 +92,8 @@
   dialog::backdrop { background: rgb(0 0 0 / 0.4); }
   dialog h3 { margin: 0 0 12px; }
   dialog label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
-  dialog label input { margin-top: 4px; color: var(--text); }
+  dialog label input, dialog label select { margin-top: 4px; color: var(--text); display: block; width: 100%; padding: 12px; font-size: 16px; }
+  .paid { color: var(--muted); text-decoration: line-through; }
   dialog menu { display: flex; gap: 8px; padding: 0; margin: 16px 0 0; }
   dialog menu .btn { flex: 1; }
   [hidden] { display: none !important; }
@@ -95,9 +106,15 @@
 <dialog id="dlg">
   <form method="dialog" id="txForm">
     <h3 id="dlgTitle"></h3>
-    <label>Amount <input name="amount" inputmode="decimal" autocomplete="off" required pattern="[0-9.,]+"></label>
+    <label><span id="amountLabel">Amount</span> <input name="amount" inputmode="decimal" autocomplete="off" required pattern="[0-9.,]+"></label>
     <label>Date <input name="date" type="date" required></label>
-    <label id="dueRow">Due date (optional) <input name="due" type="date"></label>
+    <div id="lendOnly">
+      <label>Number of payments <input name="count" type="number" inputmode="numeric" min="1" max="120" step="1" value="1" required></label>
+      <label id="everyRow">Pay every
+        <select name="every"><option value="month">Month</option><option value="2weeks">2 weeks</option><option value="week">Week</option></select>
+      </label>
+      <label><span id="dueLabel">Due date (optional)</span> <input name="due" type="date"></label>
+    </div>
     <label>Note (optional) <input name="note" maxlength="100" autocomplete="off"></label>
     <menu>
       <!-- Save is first in the DOM so Enter saves; CSS order puts it on the right. -->

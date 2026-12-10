@@ -1,4 +1,4 @@
-// UI + storage. Logic (balance, status, toICS) comes from logic.js.
+// UI + storage. Logic (balance, schedule, status, toICS, EVERY) comes from logic.js.
 const KEY = 'debt-tracker-v1';
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'AED', 'SAR', 'KRW'];
 
@@ -16,6 +16,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = c => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.currency }).format(c / 100);
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const friend = id => S.friends.find(f => f.id === id);
+const loanTitle = t => t.note || `Loan · ${fmtDate(t.date)}`;
+const perPayment = t => Math.floor(t.cents / (t.count || 1));
 
 function save() {
   localStorage.setItem(KEY, JSON.stringify(S));
@@ -24,10 +26,10 @@ function save() {
 
 function tag(st) {
   if (!st) return '';
-  return st.kind === 'overdue'
-    ? `<span class="tag overdue">Overdue · ${fmtDate(st.due)}</span>`
-    : st.kind === 'later' ? `<span class="sub">Due ${fmtDate(st.due)}</span>`
-    : `<span class="tag soon">Due ${fmtDate(st.due)}</span>`;
+  const part = st.of > 1 ? ` (${st.n}/${st.of})` : '';
+  if (st.kind === 'overdue') return `<span class="tag overdue">Overdue ${money(st.cents)} · since ${fmtDate(st.due)}</span>`;
+  if (st.kind === 'soon') return `<span class="tag soon">${money(st.cents)} due ${fmtDate(st.due)}${part}</span>`;
+  return `<span class="sub">Next ${money(st.cents)} due ${fmtDate(st.due)}${part}</span>`;
 }
 
 function friendRow({ f, bal, st }) {
@@ -61,30 +63,59 @@ function renderHome() {
     ${canBadge ? '<p class="note"><button class="link" id="badge">Show overdue count on app icon</button></p>' : ''}`;
 }
 
+// One card per loan that has a due date: a checklist of its payments, like a Notes checklist.
+function loanCard(loan, items, t) {
+  const paid = items.filter(p => !p.left).length;
+  const done = paid === items.length;
+  const last = items[items.length - 1].date;
+  const plan = loan.count > 1 ? `${money(perPayment(loan))} × ${loan.count} · every ${EVERY[loan.every]}` : money(loan.cents);
+  return `<details class="loan" ${done ? '' : 'open'}>
+    <summary><span class="main"><strong>${esc(loanTitle(loan))}</strong><br>
+      <span class="sub">${plan} · ${done ? 'All paid ✓' : `${paid} of ${items.length} paid`}</span></span></summary>
+    <ul>${items.map(p => {
+      const state = !p.left ? 'paid' : p.date < t ? 'late' : '';
+      return `<li><button class="row" data-tick="${loan.id}" data-paid="${!p.left ? 1 : ""}" aria-pressed="${!p.left}"
+          aria-label="${fmtDate(p.date)} ${money(p.cents)} ${!p.left ? 'paid' : 'unpaid'}">
+        <span class="dot ${state}" aria-hidden="true">${!p.left ? '✓' : ''}</span>
+        <span class="main ${!p.left ? 'paid' : ''}">${fmtDate(p.date)}${p.left && p.left < p.cents ? `<br><span class="sub">${money(p.left)} left</span>` : ''}</span>
+        <span class="amt ${!p.left ? 'paid' : ''}">${money(p.cents)}</span></button></li>`;
+    }).join('')}</ul>
+    ${last >= t && !done ? `<button class="cal" data-cal="${loan.id}">📅 ${loan.count > 1 ? 'Remind me every payment' : 'Remind me'}</button>` : ''}
+  </details>`;
+}
+
 function renderFriend() {
   const f = friend(current);
+  const t = today();
   const bal = balance(S.tx, f.id);
-  const items = S.tx.filter(t => t.friendId === f.id)
+  const sched = schedule(S.tx, f.id);
+  const loans = S.tx.filter(x => x.friendId === f.id && x.type === 'lend' && x.due)
+    .map(loan => ({ loan, items: sched.filter(p => p.loanId === loan.id) }))
+    .sort((a, b) => !a.items.some(p => p.left) - !b.items.some(p => p.left) || a.loan.due.localeCompare(b.loan.due));
+  const history = S.tx.filter(x => x.friendId === f.id)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
 
   app.innerHTML = `
     <header><button class="link" id="back">‹ Back</button><button class="link danger" id="delFriend">Delete friend</button></header>
     <h1>${esc(f.name)}</h1>
     <section class="hero"><small>${bal < 0 ? 'You owe them' : 'Owes you'}</small>
-      <strong>${money(Math.abs(bal))}</strong>${tag(status(S.tx, f.id, today()))}</section>
+      <strong>${money(Math.abs(bal))}</strong>${tag(status(S.tx, f.id, t))}</section>
     <div class="actions">
       <button class="btn" data-new="lend">+ Lent</button>
       <button class="btn alt" data-new="repay">− Paid back</button>
     </div>
+    ${loans.length ? `<h2>Payments</h2>${loans.map(l => loanCard(l.loan, l.items, t)).join('')}` : ''}
     <h2>History</h2>
-    <ul>${items.map(t => `<li class="tx">
-      <button class="row" data-edit="${t.id}">
-        <span class="main">${t.type === 'lend' ? 'Lent' : 'Paid back'} · ${fmtDate(t.date)}
-          <br><span class="sub">${[t.due && `Due ${fmtDate(t.due)}`, t.note && esc(t.note)].filter(Boolean).join(' · ') || '&nbsp;'}</span></span>
-        <span class="amt">${t.type === 'lend' ? '+' : '−'}${money(t.cents)}</span>
-      </button>
-      ${t.type === 'lend' && t.due && t.due >= today() ? `<button class="cal" data-cal="${t.id}">📅 Remind me</button>` : ''}
-    </li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>`;
+    <ul>${history.map(x => `<li>
+      <button class="row" data-edit="${x.id}">
+        <span class="main">${x.type === 'lend' ? 'Lent' : 'Paid back'} · ${fmtDate(x.date)}
+          <br><span class="sub">${[
+            x.count > 1 && `${money(perPayment(x))} × ${x.count} every ${EVERY[x.every]} from ${fmtDate(x.due)}`,
+            x.count > 1 || !x.due ? '' : `Due ${fmtDate(x.due)}`,
+            x.note && esc(x.note),
+          ].filter(Boolean).join(' · ') || '&nbsp;'}</span></span>
+        <span class="amt">${x.type === 'lend' ? '+' : '−'}${money(x.cents)}</span>
+      </button></li>`).join('') || '<li class="empty">No entries yet.</li>'}</ul>`;
 }
 
 function render() {
@@ -97,17 +128,49 @@ function render() {
   }
 }
 
+// Ticking a checkbox records a repayment for the loan's next unpaid payment.
+// Unticking removes the loan's latest ticked repayment. ponytail: ticks go in order, like the Notes checklist.
+function tick(loanId, untick) {
+  const loan = S.tx.find(x => x.id === loanId);
+  const next = schedule(S.tx, loan.friendId).find(p => p.loanId === loanId && p.left);
+  if (!untick && next) {
+    S.tx.push({
+      id: crypto.randomUUID(), friendId: loan.friendId, type: 'repay', loanId, created: Date.now(),
+      cents: next.left, date: today(), due: null, note: `${loanTitle(loan)}${next.of > 1 ? ` ${next.n}/${next.of}` : ''}`,
+    });
+    return save();
+  }
+  const lastTick = S.tx.filter(x => x.loanId === loanId).sort((a, b) => b.created - a.created)[0];
+  if (!lastTick) return alert('This was paid by a "Paid back" entry. Edit it in History.');
+  if (confirm(`Untick the last payment (${money(lastTick.cents)} on ${fmtDate(lastTick.date)})?`)) {
+    S.tx = S.tx.filter(x => x !== lastTick);
+    save();
+  }
+}
+
+function syncForm() {
+  const many = +form.count.value > 1;
+  document.getElementById('everyRow').hidden = !many;
+  document.getElementById('amountLabel').textContent = many ? 'Amount per payment' : 'Amount';
+  document.getElementById('dueLabel').textContent = many ? 'First payment due' : 'Due date (optional)';
+  form.due.required = many;
+}
+form.count.addEventListener('input', syncForm);
+
 function openDialog(friendId, type, tx) {
   editing = { friendId, type, tx };
   form.reset();
   document.getElementById('dlgTitle').textContent =
     `${tx ? 'Edit' : type === 'lend' ? 'Lent to' : 'Paid back by'} ${friend(friendId).name}`;
-  document.getElementById('dueRow').hidden = type !== 'lend';
+  document.getElementById('lendOnly').hidden = type !== 'lend';
   document.getElementById('delTx').hidden = !tx;
-  form.amount.value = tx ? (tx.cents / 100).toFixed(2) : '';
+  form.count.value = tx?.count || 1;
+  form.every.value = tx?.every || 'month';
+  form.amount.value = tx ? (perPayment(tx) / 100).toFixed(2) : '';
   form.date.value = tx ? tx.date : today();
   form.due.value = tx?.due || '';
   form.note.value = tx?.note || '';
+  if (type === 'lend') syncForm(); else form.due.required = false;
   dlg.showModal();
 }
 
@@ -121,29 +184,32 @@ form.addEventListener('submit', e => {
     return;
   }
   if (action !== 'save') return dlg.close();
-  const cents = Math.round(parseFloat(form.amount.value.replace(/,/g, '')) * 100);
-  if (!(cents > 0)) return alert('Enter an amount greater than zero.');
+  const per = Math.round(parseFloat(form.amount.value.replace(/,/g, '')) * 100);
+  const count = type === 'lend' ? Math.round(+form.count.value) : 1;
+  if (!(per > 0)) return alert('Enter an amount greater than zero.');
+  if (!(count >= 1 && count <= 120)) return alert('Number of payments must be between 1 and 120.');
   dlg.close();
   const entry = tx || { id: crypto.randomUUID(), friendId, type, created: Date.now() };
   Object.assign(entry, {
-    cents, date: form.date.value,
+    cents: per * count, date: form.date.value, note: form.note.value.trim(),
     due: type === 'lend' ? form.due.value || null : null,
-    note: form.note.value.trim(),
+    count: count > 1 ? count : undefined,
+    every: count > 1 ? form.every.value : undefined,
   });
   if (!tx) S.tx.push(entry);
   save();
 });
 
-function addToCalendar(tx) {
-  const name = friend(tx.friendId).name;
+function addToCalendar(loan) {
+  const name = friend(loan.friendId).name;
   const ics = toICS({
-    uid: tx.id, due: tx.due,
-    summary: `${name} owes you ${money(balance(S.tx, tx.friendId))}`,
-    description: `Lent ${money(tx.cents)} on ${fmtDate(tx.date)}${tx.note ? ` (${tx.note})` : ''}`,
+    uid: loan.id, due: loan.due, count: loan.count, every: loan.every,
+    summary: `${name} pays you ${money(perPayment(loan))}${loan.note ? ` (${loan.note})` : ''}`,
+    description: `Lent ${money(loan.cents)} on ${fmtDate(loan.date)}`,
   });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-  a.download = `${name}-due-${tx.due}.ics`;
+  a.download = `${name}-due-${loan.due}.ics`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
@@ -156,6 +222,7 @@ app.addEventListener('click', e => {
   else if (el.id === 'back') { current = null; render(); }
   else if (d.new) openDialog(current, d.new);
   else if (d.edit) { const tx = S.tx.find(t => t.id === d.edit); openDialog(tx.friendId, tx.type, tx); }
+  else if (d.tick) tick(d.tick, !!d.paid);
   else if (d.cal) addToCalendar(S.tx.find(t => t.id === d.cal));
   else if (el.id === 'delFriend') {
     const f = friend(current);
